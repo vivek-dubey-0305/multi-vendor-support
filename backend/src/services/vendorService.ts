@@ -5,20 +5,6 @@ import { IVendor, Vendor } from '../models/Vendor';
 import { AppError } from '../utils/errors';
 import { deleteCloudinaryAsset } from './uploadService';
 
-const DEFAULT_SLOTS = [
-  '09:00',
-  '10:00',
-  '11:00',
-  '12:00',
-  '14:00',
-  '15:00',
-  '16:00',
-  '17:00',
-  '18:00',
-  '19:00',
-  '20:00',
-];
-
 export async function listVendors(query: {
   search?: string;
   category?: string;
@@ -104,12 +90,56 @@ export async function getVendorServices(vendorId: string) {
   return vendor.services.filter((s) => s.isActive);
 }
 
+const DAY_NAMES = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
+
+function parseMinutes(hhmm: string): number {
+  const [h, m] = hhmm.split(':').map(Number);
+  return (h || 0) * 60 + (m || 0);
+}
+
+function formatHHMM(mins: number): string {
+  const h = Math.floor(mins / 60) % 24;
+  const m = mins % 60;
+  return `${h.toString().padStart(2, '0')}:${m.toString().padStart(2, '0')}`;
+}
+
+function resolveHoursForDate(
+  businessHours: IVendor['businessHours'],
+  bookingDate: string,
+): { open: string; close: string; isClosed: boolean } {
+  const dayIdx = new Date(`${bookingDate}T00:00:00Z`).getUTCDay();
+  const dayName = DAY_NAMES[dayIdx];
+
+  const exact = businessHours.find(
+    (h) => h.day.toLowerCase() === dayName.toLowerCase(),
+  );
+  if (exact) return exact;
+
+  const monSat = businessHours.find((h) => h.day.toLowerCase() === 'mon-sat');
+  if (monSat && dayIdx >= 1 && dayIdx <= 6) return monSat;
+
+  if (businessHours.length > 0) return businessHours[0];
+  return { open: '09:00', close: '21:00', isClosed: false };
+}
+
 export async function getAvailableSlots(vendorId: string, bookingDate: string) {
   const vendor = await Vendor.findOne({ _id: vendorId, isPublished: true })
     .select('businessHours')
     .lean();
   if (!vendor) {
     throw new AppError('Vendor not found', 404, 'VENDOR_NOT_FOUND');
+  }
+
+  const dayHours = resolveHoursForDate(vendor.businessHours || [], bookingDate);
+  if (dayHours.isClosed) {
+    return [];
+  }
+
+  const openMins = parseMinutes(dayHours.open);
+  const closeMins = parseMinutes(dayHours.close);
+  const generatedSlots: string[] = [];
+  for (let t = openMins; t + 60 <= closeMins; t += 60) {
+    generatedSlots.push(formatHHMM(t));
   }
 
   const activeBookings = await Booking.find({
@@ -121,7 +151,7 @@ export async function getAvailableSlots(vendorId: string, bookingDate: string) {
     .lean();
 
   const bookedTimes = new Set(activeBookings.map((b) => b.startTime));
-  return DEFAULT_SLOTS.map((time) => ({
+  return generatedSlots.map((time) => ({
     time,
     available: !bookedTimes.has(time),
   }));
