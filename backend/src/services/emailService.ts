@@ -13,7 +13,7 @@ export async function sendOtpEmail(to: string, otp: string): Promise<void> {
     return;
   }
 
-  const { error } = await resend.emails.send({
+  const { data, error } = await resend.emails.send({
     from: env.resendFromEmail,
     to,
     subject: 'Your VendorHub Verification Code',
@@ -22,6 +22,13 @@ export async function sendOtpEmail(to: string, otp: string): Promise<void> {
   });
 
   if (error) {
+    if (!env.isProd) {
+      console.error('Resend error:', error);
+    }
     throw new AppError('Failed to send verification email', 502, 'EMAIL_SEND_FAILED');
+  }
+
+  if (!env.isProd) {
+    console.log(`OTP email dispatched to ${to} (Resend ID: ${data?.id})`);
   }
 }

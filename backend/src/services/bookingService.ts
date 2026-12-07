@@ -18,6 +18,7 @@ export async function createBooking(
     serviceId: string;
     bookingDate: string;
     startTime: string;
+    customerAddress: string;
     notes?: string;
   },
 ) {
@@ -68,6 +69,7 @@ export async function createBooking(
             bookingDate: input.bookingDate,
             startTime: input.startTime,
             endTime,
+            customerAddress: input.customerAddress,
             notes: input.notes || '',
             amount: service.price,
             status: 'PENDING',

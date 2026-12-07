@@ -9,6 +9,7 @@ export interface IBooking extends Document {
   bookingDate: string; // YYYY-MM-DD (UTC)
   startTime: string;   // HH:mm
   endTime: string;     // HH:mm
+  customerAddress?: string;
   notes?: string;
   amount: number;
   status: BookingStatus;
@@ -25,6 +26,7 @@ const bookingSchema = new Schema<IBooking>(
     bookingDate: { type: String, required: true },
     startTime: { type: String, required: true },
     endTime: { type: String, required: true },
+    customerAddress: { type: String, trim: true, maxlength: 300, default: '' },
     notes: { type: String, trim: true, maxlength: 500, default: '' },
     amount: { type: Number, required: true, min: 0 },
     status: {
